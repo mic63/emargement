@@ -35,7 +35,7 @@ const kid = (id, name) => ({ id, name, c: 0 });
 test('changer la liste respecte les feuilles remplies', () => {
   const s = C.emptyState();
   s.children = [kid('a', 'Alix'), kid('b', 'Basile')];
-  for (const m of ['2026-12', '2027-01']) C.setTime(C.getSheet(s, m), `${m}-04`, 'a', 'a', '08:00');
+  for (const m of ['2026-12', '2027-01']) C.setField(C.getSheet(s, m), `${m}-04`, 'a', 'a', '08:00');
   s.children = [kid('b', 'Bazile')];
   C.syncSheets(s, '2027-01');
   assert.deepEqual(s.sheets['2026-12'].children.map(c => c.name), ['Alix', 'Basile']);
@@ -45,7 +45,7 @@ test('changer la liste respecte les feuilles remplies', () => {
 test('sauvegarde relue à l\'identique, fichier étranger refusé', () => {
   const s = C.emptyState();
   s.children = [kid('a', 'Alix')];
-  C.setTime(C.getSheet(s, '2027-01'), '2027-01-04', 'a', 'a', '08:00');
+  C.setField(C.getSheet(s, '2027-01'), '2027-01-04', 'a', 'a', '08:00');
   assert.deepEqual(C.parseState(JSON.stringify(s)), s);
   assert.throws(() => C.parseState('{"x":1}'));
   assert.throws(() => C.parseState('bonjour'));
@@ -62,4 +62,21 @@ test('PDF : structure valide, accents, pagination', () => {
     assert.ok(text.slice(Number(m[1])).startsWith(`${i + 1} 0 obj`)));
   assert.equal(pdfName('2026-12'), 'emargement_decembre_2026.pdf');
   assert.equal(pdfName('2027-08'), 'emargement_aout_2027.pdf');
+});
+test('commentaires : conservés, sans effet sur les heures, repris en entier dans le PDF', () => {
+  const s = C.emptyState();
+  s.children = [kid('a', 'Alix'), kid('b', 'Basile'), kid('c', 'Chloé'), kid('d', 'Dora')];
+  const sheet = C.getSheet(s, '2027-01');
+  C.setField(sheet, '2027-01-04', 'a', 'n', 'Malade 🤒');
+  assert.ok(!C.isIncomplete(sheet.entries['2027-01-04'].a));
+  assert.equal(C.childTotal(sheet, 'a'), 0);
+  assert.deepEqual(C.parseState(JSON.stringify(s)), s);
+  const pdf = () => Buffer.from(buildPdf(sheet, '2027-01')).toString('latin1');
+  assert.match(pdf(), /\(Malade\) Tj/);
+  assert.match(pdf(), /\/Count 1 /);
+  C.setField(sheet, '2027-01-05', 'b', 'n', 'mot '.repeat(70) + 'final');
+  assert.match(pdf(), /\/Count 2 /);
+  assert.match(pdf(), /final\) Tj/);
+  C.setField(sheet, '2027-01-04', 'a', 'n', '');
+  assert.equal(sheet.entries['2027-01-04'], undefined);
 });

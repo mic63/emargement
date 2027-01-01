@@ -76,8 +76,10 @@ export const formatMin = m => (m ? `${Math.floor(m / 60)}h${pad(m % 60)}` : '');
 export const formatTime = t => (t ? t.replace(':', 'h') : '');
 
 // --- Données -------------------------------------------------------------
-// { v, children:[{id,name,c}], sheets:{ "AAAA-MM": { children, entries:{ jour:{ idEnfant:{a,d} } } } } }
+// { v, children:[{id,name,c}], sheets:{ "AAAA-MM": { children, entries:{ jour:{ idEnfant:{a,d,n} } } } } }
+// a : arrivée, d : départ, n : commentaire libre.
 
+export const MAX_NOTE = 300;
 export const emptyState = () => ({ v: 1, children: [], sheets: {} });
 
 const childHasEntries = (sheet, id) => Object.values(sheet.entries).some(day => day[id]);
@@ -99,11 +101,11 @@ export function syncSheets(state, currentMonth) {
   }
 }
 
-export function setTime(sheet, iso, id, key, value) {
+export function setField(sheet, iso, id, key, value) {
   const day = sheet.entries[iso] ??= {};
   const e = day[id] ??= {};
   if (value) e[key] = value; else delete e[key];
-  if (!e.a && !e.d) delete day[id];
+  if (!e.a && !e.d && !e.n) delete day[id];
   if (!Object.keys(day).length) delete sheet.entries[iso];
 }
 
@@ -133,8 +135,9 @@ export function parseState(text) {
     for (const [iso, day] of Object.entries(s.entries ?? {})) {
       if (!/^\d{4}-\d\d-\d\d$/.test(iso) || monthOf(iso) !== month) continue;
       for (const [id, e] of Object.entries(day ?? {})) {
-        if (time(e?.a)) setTime(sheet, iso, id, 'a', e.a);
-        if (time(e?.d)) setTime(sheet, iso, id, 'd', e.d);
+        if (time(e?.a)) setField(sheet, iso, id, 'a', e.a);
+        if (time(e?.d)) setField(sheet, iso, id, 'd', e.d);
+        if (typeof e?.n === 'string') setField(sheet, iso, id, 'n', e.n.slice(0, MAX_NOTE));
       }
     }
   }

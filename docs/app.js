@@ -102,27 +102,35 @@ function viewDay() {
 function childRow(sheet, child, isToday) {
   const iso = day;
   const entry = () => sheet.entries[iso]?.[child.id] ?? {};
-  const total = h('output', { class: 'total' }), note = h('p', { class: 'warn', role: 'alert' });
+  const total = h('output', { class: 'total' }), warning = h('p', { class: 'warn', role: 'alert' });
   const actions = h('div', { class: 'actions' });
 
   const field = (key, label) => {
     const input = h('input', { type: 'time', 'aria-label': `${label} de ${child.name}` });
     // iOS déclenche « input » à chaque cran de la molette : on met à jour sans reconstruire le champ.
-    input.addEventListener('input', () => { C.setTime(sheet, iso, child.id, key, input.value); save(); refresh(); });
+    input.addEventListener('input', () => { C.setField(sheet, iso, child.id, key, input.value); save(); refresh(); });
     return { key, input, el: h('label', { class: 'time' }, h('span', {}, label), input) };
   };
   const fields = [field('a', 'Arrivée'), field('d', 'Départ')];
 
+  const note = h('textarea', { rows: 1, maxlength: C.MAX_NOTE, 'aria-label': `Commentaire pour ${child.name}` }, entry().n ?? '');
+  const grow = () => { note.style.height = 'auto'; note.style.height = `${note.scrollHeight}px`; };
+  note.addEventListener('input', () => {
+    C.setField(sheet, iso, child.id, 'n', note.value.trim() ? note.value : '');
+    save(); grow();
+  });
+  requestAnimationFrame(grow);
+
   const stamp = key => {
-    C.setTime(sheet, iso, child.id, key, C.nowTime());
+    C.setField(sheet, iso, child.id, key, C.nowTime());
     save(); render();
   };
   const clear = () => {
     const old = { ...entry() };
-    ['a', 'd'].forEach(k => C.setTime(sheet, iso, child.id, k, ''));
+    ['a', 'd'].forEach(k => C.setField(sheet, iso, child.id, k, ''));
     save(); render();
     toast(`Heures de ${child.name} effacées.`, () => {
-      ['a', 'd'].forEach(k => C.setTime(sheet, iso, child.id, k, old[k]));
+      ['a', 'd'].forEach(k => C.setField(sheet, iso, child.id, k, old[k]));
       save(); render();
     });
   };
@@ -133,17 +141,18 @@ function childRow(sheet, child, isToday) {
       f.el.classList.toggle('blank', !e[f.key]);
     });
     total.textContent = C.formatMin(C.minutes(e));
-    note.textContent = C.isInverted(e) ? "Le départ doit être après l'arrivée." : '';
+    warning.textContent = C.isInverted(e) ? "Le départ doit être après l'arrivée." : '';
     const next = !isToday ? null : !e.a && !e.d ? 'a' : e.a && !e.d ? 'd' : null;
     actions.replaceChildren(...[
       next && h('button', { class: 'stamp', onclick: () => stamp(next) }, next === 'a' ? 'Arrive maintenant' : 'Part maintenant'),
-      (e.a || e.d) && h('button', { class: 'link', 'aria-label': `Effacer les heures de ${child.name}`, onclick: clear }, 'Effacer'),
+      (e.a || e.d) && h('button', { class: 'link', 'aria-label': `Effacer les heures de ${child.name}`, onclick: clear }, 'Effacer les heures'),
     ].filter(Boolean));
   }
   refresh();
   return h('li', { class: `kid c${child.c}` },
     h('div', { class: 'name' }, h('h2', {}, child.name), total),
-    h('div', { class: 'times' }, fields.map(f => f.el)), note, actions);
+    h('div', { class: 'times' }, fields.map(f => f.el)), warning,
+    h('label', { class: 'time comment' }, h('span', {}, 'Commentaire'), note), actions);
 }
 
 // --- Feuille du mois ---
@@ -158,12 +167,12 @@ function viewSheet() {
     return [head, h('div', { class: 'empty' }, h('p', {}, "Ajoutez d'abord les enfants que vous gardez."),
       h('button', { class: 'main', onclick: () => go('enfants') }, 'Ajouter les enfants'))];
   }
-  const cols = sheet.children.length * 3;
+  const cols = sheet.children.length * 4;
   const table = h('table', {},
     h('thead', {},
       h('tr', {}, h('th', { rowspan: 2, scope: 'col' }, 'Date'),
-        sheet.children.map(c => h('th', { colspan: 3, scope: 'colgroup', class: `first c${c.c}` }, c.name))),
-      h('tr', {}, sheet.children.flatMap(() => ['Arrivée', 'Départ', 'Total'].map((t, i) =>
+        sheet.children.map(c => h('th', { colspan: 4, scope: 'colgroup', class: `first c${c.c}` }, c.name))),
+      h('tr', {}, sheet.children.flatMap(() => ['Arrivée', 'Départ', 'Total', 'Commentaire'].map((t, i) =>
         h('th', { scope: 'col', class: i ? null : 'first' }, t))))),
     h('tbody', {}, C.workdays(month).map(iso => {
       const ferie = C.holiday(iso);
@@ -174,11 +183,11 @@ function viewSheet() {
           : sheet.children.flatMap(c => {
             const e = sheet.entries[iso]?.[c.id], bad = C.isIncomplete(e) ? ' bad' : '';
             return [h('td', { class: `first${bad}` }, C.formatTime(e?.a)), h('td', { class: bad }, C.formatTime(e?.d)),
-              h('td', { class: 'sum' }, C.formatMin(C.minutes(e)))];
+              h('td', { class: 'sum' }, C.formatMin(C.minutes(e))), h('td', { class: 'note' }, h('div', {}, e?.n ?? ''))];
           }));
     })),
     h('tfoot', {}, h('tr', {}, h('th', { scope: 'row' }, 'Total'),
-      sheet.children.map(c => h('td', { colspan: 3, class: 'first' }, C.formatMin(C.childTotal(sheet, c.id)) || '0h00')))));
+      sheet.children.map(c => h('td', { colspan: 4, class: 'first' }, C.formatMin(C.childTotal(sheet, c.id)) || '0h00')))));
 
   const share = canShare(new File(['x'], 'x.pdf', { type: 'application/pdf' }));
   return [head,

@@ -1,5 +1,5 @@
 // Fonctionnement hors connexion. Changer VERSION à chaque mise à jour de l'application.
-const VERSION = 'emargement-v1';
+const VERSION = 'emargement-v2';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'core.js', 'pdf.js',
   'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
