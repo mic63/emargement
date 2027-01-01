@@ -1,0 +1,5 @@
+# Feuilles réelles : elles contiennent les prénoms des enfants
+*.pdf
+*.json.bak
+emargement-sauvegarde*.json
+.claude/settings.local.json
